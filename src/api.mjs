@@ -21,9 +21,9 @@ const BALANCES_BUDGET = {
   car_insurance: 50,
   tax: 100,
   child: 300,
-  travel: 50,
+  travel: 200,
   living_expense: 400,
-  house: 300,
+  house: 150,
 }
 
 const Api = {
