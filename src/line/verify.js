@@ -16,7 +16,5 @@ export function isVerified(rawBody, signatureHeader) {
 
   const hmac = crypto.createHmac('sha256', channelSecret).update(rawBody, 'utf8').digest('base64')
 
-  console.log({ hmac, signatureHeader })
-
   return crypto.timingSafeEqual(Buffer.from(hmac), Buffer.from(signatureHeader))
 }

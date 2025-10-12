@@ -4,7 +4,7 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "dev": "NODE_ENV=development nodemon --exec tsx src/server.js",
+    "dev": "NODE_ENV=development tsx watch src/server.js",
     "prod": "NODE_ENV=production tsx src/server.js",
     "docker:build": "docker compose build",
     "docker:up": "docker compose up",
