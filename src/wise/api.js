@@ -1,11 +1,11 @@
 import nodeFetch from 'node-fetch'
 import crypto from 'crypto'
 
-const API_KEY = process.env.API_KEY
+const API_KEY = process.env.WISE_API_KEY
 const HEADERS = { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' }
 const API_URL = 'https://api.transferwise.com'
-const PROFILE_ID = process.env.PROFILE_ID
-const BALANCES = JSON.parse(process.env.BALANCES || '{}')
+const PROFILE_ID = process.env.WISE_PROFILE_ID
+const BALANCES = JSON.parse(process.env.WISE_BALANCES || '{}')
 
 /**
  * @typedef {'usd' | 'saving' | 'insurance' | 'car_insurance' | 'tax' | 'child' | 'travel' | 'living_expense' | 'house'} Balance
@@ -46,6 +46,7 @@ const Api = {
    * @returns
    */
   addBalanceToJar(jar) {
+    return Promise.resolve()
     if (!jar) {
       throw new Error('Jar is required')
     }
