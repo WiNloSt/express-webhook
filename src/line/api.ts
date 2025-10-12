@@ -1,7 +1,5 @@
 const { LINE_USER_ID, LINE_CHANNEL_ACCESS_TOKEN } = process.env
 
-console.log({ LINE_USER_ID, LINE_CHANNEL_ACCESS_TOKEN })
-
 export function sendNotification(message: string) {
   return fetch('https://api.line.me/v2/bot/message/push', {
     method: 'POST',
@@ -111,7 +109,7 @@ function createFlexMessage() {
             action: {
               type: 'postback',
               label: 'Add $50 to balance',
-              data: 'hello',
+              data: 'action=add_balance&amount=50',
             },
           },
         ],
