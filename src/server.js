@@ -4,7 +4,7 @@ import compression from 'compression'
 import bodyParser from 'body-parser'
 import morgan from 'morgan'
 import { wisePost } from './wise/webhook.js'
-import { linePost } from './line/webhook.js'
+import { linePost } from './line/webhook'
 
 const app = express()
 app.use(compression())
@@ -16,7 +16,7 @@ wiseWebhookRouter.post('/', wisePost)
 app.use('/wise-webhook', wiseWebhookRouter)
 
 const lineWebhookRouter = express.Router()
-lineWebhookRouter.use(bodyParser.json())
+lineWebhookRouter.use(bodyParser.text({ type: 'application/json' }))
 lineWebhookRouter.post('/', linePost)
 app.use('/line-jiah-webhook', lineWebhookRouter)
 
