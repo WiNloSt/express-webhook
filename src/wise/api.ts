@@ -27,6 +27,13 @@ interface GetBalance {
   type: 'STANDARD' | 'SAVINGS'
 }
 
+interface BalanceMovement {
+  balancesAfter: [
+    { id: number; currency: Currency; value: number },
+    { id: number; currency: Currency; value: number }
+  ]
+}
+
 const BALANCES_BUDGET: Record<Balance, number> = {
   usd: 0,
   saving: 0,
@@ -89,7 +96,7 @@ const Api = {
       sourceBalanceId: BALANCES[jar],
       targetBalanceId: BALANCES.usd,
     })
-    return fetch(`/v2/profiles/${PROFILE_ID}/balance-movements`, {
+    return fetch<BalanceMovement>(`/v2/profiles/${PROFILE_ID}/balance-movements`, {
       method: 'POST',
       headers: { ...HEADERS, 'X-idempotence-uuid': requestId },
       body: body,

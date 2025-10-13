@@ -2,6 +2,7 @@ import type { Request, Response } from 'express'
 import { isVerified } from './verify'
 import Api from '../wise/api'
 import { reply } from './api'
+import { BALANCES } from '../wise/env'
 
 interface LineEvent {
   destination: string
@@ -66,14 +67,23 @@ async function handleLineWebhook(webhookEvent: LineEvent) {
       console.log('Adding money to the USD balance')
 
       const AMOUNT_TO_ADD_TO_BALANCE = 50
-      await Api.takeBalanceFromJar(
+      const response = await Api.takeBalanceFromJar(
         'living_expense',
         AMOUNT_TO_ADD_TO_BALANCE,
         postbackData.action_id
       )
 
       balanceMovementSuccessActionIds.add(postbackData.action_id)
-      reply(`Added ${formatCurrency(AMOUNT_TO_ADD_TO_BALANCE)} to USD balance`, event.replyToken)
+
+      const newUsdBalance = response.balancesAfter.find(
+        (balance) => balance.id === BALANCES.usd
+      )!.value
+      reply(
+        `Added ${formatCurrency(
+          AMOUNT_TO_ADD_TO_BALANCE
+        )} to USD balance. New balance: ${formatCurrency(newUsdBalance)}`,
+        event.replyToken
+      )
     }
   }
 }
