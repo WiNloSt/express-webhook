@@ -1,13 +1,13 @@
 import nodeFetch from 'node-fetch'
 import crypto from 'crypto'
+import { BALANCES } from './env'
 
 const API_KEY = process.env.WISE_API_KEY
 const HEADERS = { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' }
 const API_URL = 'https://api.transferwise.com'
 const PROFILE_ID = process.env.WISE_PROFILE_ID
-const BALANCES: Record<Balance, string> = JSON.parse(process.env.WISE_BALANCES || '{}')
 
-type Balance =
+export type Balance =
   | 'usd'
   | 'saving'
   | 'insurance'

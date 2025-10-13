@@ -2,6 +2,7 @@ import type { Request, Response } from 'express'
 import Api from './api.js'
 import { isVerified } from './verify.js'
 import { sendLowBalanceNotification } from '../line/api.js'
+import { BALANCES } from './env.js'
 
 const isDev = process.env.NODE_ENV === 'development'
 
@@ -30,6 +31,7 @@ export async function wisePost(req: Request, res: Response) {
 interface BalanceUpdateEvent {
   eventType: 'balances#update'
   data: {
+    balance_id: number
     amount: number
     post_transaction_balance_amount: number
     transaction_type: 'credit' | 'debit'
@@ -42,8 +44,8 @@ interface BalanceUpdateEvent {
 async function handleBalanceUpdate(event: BalanceUpdateEvent) {
   const eventData = event.data
   // Only handle USD
-  if (eventData.currency !== 'USD') {
-    console.log('Not USD, ignore')
+  if (eventData.balance_id !== BALANCES.usd) {
+    console.log('Not USD balance, ignore')
     return
   }
 
