@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 const { LINE_USER_ID, LINE_CHANNEL_ACCESS_TOKEN } = process.env
 
 interface Notification {
@@ -9,7 +10,28 @@ interface Notification {
   }
 }
 
-export async function sendNotification(notification: Notification) {
+export async function reply(message: string, replyToken: string) {
+  return fetch('https://api.line.me/v2/bot/message/reply', {
+    method: 'POST',
+    body: JSON.stringify({
+      replyToken,
+      messages: [{ type: 'text', text: message }],
+    }),
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${LINE_CHANNEL_ACCESS_TOKEN}`,
+    },
+  })
+    .then((res) => Promise.all([res.status, res.json()]))
+    .then(([status, response]) => {
+      console.log(status, response)
+      if (status >= 400) {
+        throw new Error('Failed to send notification')
+      }
+    })
+}
+
+export async function sendLowBalanceNotification(notification: Notification) {
   return fetch('https://api.line.me/v2/bot/message/push', {
     method: 'POST',
     body: JSON.stringify({
@@ -33,7 +55,7 @@ export async function sendNotification(notification: Notification) {
 function createFlexMessage(notification: Notification) {
   return {
     type: 'flex',
-    altText: 'balance low',
+    altText: `Balance low: ${formatCurrency(notification.amount.balance)}`,
     contents: {
       type: 'bubble',
       size: 'mega',
@@ -134,13 +156,21 @@ function createFlexMessage(notification: Notification) {
         layout: 'vertical',
         contents: [
           {
+            type: 'text',
+            color: '#8C8C8C',
+            size: 'xs',
+            text: 'valid for 5 min',
+            align: 'end',
+          },
+          {
             type: 'button',
             style: 'primary',
             action: {
               type: 'postback',
               label: 'Add $50 from saving',
-              data: 'action=add_balance&amount=50',
+              data: `action=add_balance&amount=50&action_id=${crypto.randomUUID()}&timestamp=${new Date().toISOString()}`,
             },
+            margin: 'xs',
           },
         ],
       },

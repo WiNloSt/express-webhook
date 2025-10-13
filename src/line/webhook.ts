@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express'
 import { isVerified } from './verify'
+import Api from '../wise/api'
+import { reply } from './api'
 
 interface LineEvent {
   destination: string
@@ -20,18 +22,30 @@ interface PostbackEvent {
   replyToken: string
 }
 
-export function linePost(req: Request, res: Response) {
+export async function linePost(req: Request, res: Response) {
   const originalBody = req.body
   const jsonBody = JSON.parse(originalBody) as LineEvent
   console.log({ body: JSON.stringify(jsonBody, null, 2) })
   if (isVerified(originalBody, req.header('x-line-signature') as string)) {
-    handleLineWebhook(jsonBody)
+    await handleLineWebhook(jsonBody)
   }
 
   res.send('success')
 }
 
-function handleLineWebhook(webhookEvent: LineEvent) {
+const balanceMovementSuccessActionIds = new Set<string>()
+
+interface PostBackData {
+  action: 'add_balance' | 'unknown'
+  amount: string
+  /** asdf */
+  action_id: string
+  /** ISO string */
+  timestamp: string
+}
+
+const MINUTE = 60 * 1000
+async function handleLineWebhook(webhookEvent: LineEvent) {
   const event = webhookEvent.events[0]
   if (!event) {
     console.log('No event found')
@@ -39,7 +53,31 @@ function handleLineWebhook(webhookEvent: LineEvent) {
   }
 
   if (event.type === 'postback') {
-    const data = Object.fromEntries(new URLSearchParams(event.postback.data).entries())
-    console.log({ data })
+    const postbackData = Object.fromEntries(
+      new URLSearchParams(event.postback.data).entries()
+    ) as unknown as PostBackData
+    console.log('postback data', postbackData)
+
+    if (
+      postbackData.action === 'add_balance' &&
+      Date.now() - new Date(postbackData.timestamp).getTime() <= 5 * MINUTE &&
+      !balanceMovementSuccessActionIds.has(postbackData.action_id)
+    ) {
+      console.log('Adding money to the USD balance')
+
+      const AMOUNT_TO_ADD_TO_BALANCE = 50
+      await Api.takeBalanceFromJar(
+        'living_expense',
+        AMOUNT_TO_ADD_TO_BALANCE,
+        postbackData.action_id
+      )
+
+      balanceMovementSuccessActionIds.add(postbackData.action_id)
+      reply(`Added ${formatCurrency(AMOUNT_TO_ADD_TO_BALANCE)} to USD balance`, event.replyToken)
+    }
   }
+}
+
+function formatCurrency(amount: number) {
+  return Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount)
 }

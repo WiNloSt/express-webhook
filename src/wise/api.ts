@@ -61,7 +61,7 @@ const Api = {
   },
   addBalanceToJar(jar: Balance) {
     if (!jar) {
-      throw new Error('Jar is required')
+      throw new Error('`jar` is required')
     }
     const body = JSON.stringify({
       amount: {
@@ -74,6 +74,24 @@ const Api = {
     return fetch(`/v2/profiles/${PROFILE_ID}/balance-movements`, {
       method: 'POST',
       headers: { ...HEADERS, 'X-idempotence-uuid': crypto.randomUUID() },
+      body: body,
+    })
+  },
+  takeBalanceFromJar(jar: Balance, amount: number, requestId: string) {
+    if (!jar || !requestId) {
+      throw new Error('`jar`, and `requestId` are required')
+    }
+    const body = JSON.stringify({
+      amount: {
+        value: amount,
+        currency: 'USD',
+      },
+      sourceBalanceId: BALANCES[jar],
+      targetBalanceId: BALANCES.usd,
+    })
+    return fetch(`/v2/profiles/${PROFILE_ID}/balance-movements`, {
+      method: 'POST',
+      headers: { ...HEADERS, 'X-idempotence-uuid': requestId },
       body: body,
     })
   },
@@ -96,6 +114,17 @@ export default Api
 function fetch<T>(
   url: Parameters<typeof nodeFetch>[0],
   options: Parameters<typeof nodeFetch>[1]
-): Promise<T> {
-  return nodeFetch(`${API_URL}${url}`, options).then((response) => response.json() as Promise<T>)
+): Promise<WithResponse<T>> {
+  return nodeFetch(`${API_URL}${url}`, options)
+    .then((response) => {
+      return response.json().then((body) => ({ response, body: body as Record<string, unknown> }))
+    })
+    .then(({ response, body }) => {
+      body._response = response
+      return body as WithResponse<T>
+    })
+}
+
+type WithResponse<T> = T & {
+  _response: Response
 }

@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express'
 import Api from './api.js'
 import { isVerified } from './verify.js'
-import { sendNotification } from '../line/api.js'
+import { sendLowBalanceNotification } from '../line/api.js'
 
 const isDev = process.env.NODE_ENV === 'development'
 
@@ -67,7 +67,7 @@ async function handleBalanceUpdate(event: BalanceUpdateEvent) {
       console.log('Balance low, notify')
 
       const savingBalance = await Api.getBalance('living_expense')
-      sendNotification({
+      sendLowBalanceNotification({
         amount: {
           spent: eventData.amount,
           balance: eventData.post_transaction_balance_amount,
