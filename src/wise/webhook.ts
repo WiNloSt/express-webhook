@@ -12,7 +12,7 @@ export async function wisePost(req: Request, res: Response) {
     const jsonBody = JSON.parse(originalBody)
     if (isVerified(originalBody, signatureHeader) || isDev) {
       console.log('body', JSON.stringify(jsonBody, null, 2))
-      if (jsonBody.type === 'balances#update') {
+      if (jsonBody.event_type === 'balances#update') {
         await handleBalanceUpdate(jsonBody)
       }
     } else {
