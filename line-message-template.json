@@ -1,0 +1,114 @@
+{
+  "type": "bubble",
+  "size": "mega",
+  "header": {
+    "type": "box",
+    "layout": "vertical",
+    "contents": [
+      {
+        "type": "text",
+        "text": "Balance is running low",
+        "align": "start",
+        "size": "md",
+        "gravity": "center"
+      },
+      {
+        "type": "text",
+        "text": "2025-10-13 12:00:00",
+        "align": "start",
+        "size": "xs",
+        "gravity": "center",
+        "margin": "xs"
+      },
+      {
+        "type": "separator",
+        "margin": "lg"
+      }
+    ],
+    "paddingTop": "19px",
+    "paddingAll": "12px",
+    "paddingBottom": "16px"
+  },
+  "body": {
+    "type": "box",
+    "layout": "vertical",
+    "contents": [
+      {
+        "type": "box",
+        "layout": "horizontal",
+        "contents": [
+          {
+            "type": "text",
+            "text": "Amount",
+            "color": "#8C8C8C",
+            "wrap": true
+          },
+          {
+            "type": "text",
+            "text": "$25.00",
+            "align": "end",
+            "color": "#e74c3c"
+          }
+        ]
+      },
+      {
+        "type": "box",
+        "layout": "horizontal",
+        "contents": [
+          {
+            "type": "text",
+            "text": "Balance",
+            "color": "#8C8C8C"
+          },
+          {
+            "type": "text",
+            "text": "$150.75",
+            "align": "end"
+          }
+        ]
+      },
+      {
+        "type": "separator",
+        "margin": "lg"
+      },
+      {
+        "type": "box",
+        "layout": "horizontal",
+        "contents": [
+          {
+            "type": "text",
+            "text": "Saving balance",
+            "color": "#8C8C8C"
+          },
+          {
+            "type": "text",
+            "text": "$1,250.00",
+            "align": "end"
+          }
+        ]
+      }
+    ],
+    "spacing": "md",
+    "paddingAll": "12px"
+  },
+  "footer": {
+    "type": "box",
+    "layout": "vertical",
+    "contents": [
+      {
+        "type": "button",
+        "style": "primary",
+        "action": {
+          "type": "postback",
+          "label": "Add $50 from saving",
+          "data": "action=add_balance&amount=50"
+        }
+      }
+    ]
+  },
+  "styles": {
+    "footer": {
+      "separator": false
+    }
+  }
+}
