@@ -1,6 +1,5 @@
 import type { Request, Response } from 'express'
 import { isVerified } from './verify'
-import { sendNotification } from './api'
 
 interface LineEvent {
   destination: string
@@ -30,12 +29,6 @@ export function linePost(req: Request, res: Response) {
   }
 
   res.send('success')
-}
-
-export function debugLineGet(req: Request, res: Response) {
-  if (process.env.NODE_ENV === 'development') {
-    sendNotification('Debug message')
-  }
 }
 
 function handleLineWebhook(webhookEvent: LineEvent) {

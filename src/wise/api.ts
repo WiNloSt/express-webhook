@@ -5,16 +5,29 @@ const API_KEY = process.env.WISE_API_KEY
 const HEADERS = { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' }
 const API_URL = 'https://api.transferwise.com'
 const PROFILE_ID = process.env.WISE_PROFILE_ID
-const BALANCES = JSON.parse(process.env.WISE_BALANCES || '{}')
+const BALANCES: Record<Balance, string> = JSON.parse(process.env.WISE_BALANCES || '{}')
 
-/**
- * @typedef {'usd' | 'saving' | 'insurance' | 'car_insurance' | 'tax' | 'child' | 'travel' | 'living_expense' | 'house'} Balance
- */
+type Balance =
+  | 'usd'
+  | 'saving'
+  | 'insurance'
+  | 'car_insurance'
+  | 'tax'
+  | 'child'
+  | 'travel'
+  | 'living_expense'
+  | 'house'
 
-/**
- * @type {Record<Balance, number>}
- */
-const BALANCES_BUDGET = {
+type Currency = 'USD'
+
+interface GetBalance {
+  id: number
+  currency: Currency
+  amount: { value: number; currency: Currency }
+  type: 'STANDARD' | 'SAVINGS'
+}
+
+const BALANCES_BUDGET: Record<Balance, number> = {
   usd: 0,
   saving: 0,
   insurance: 180,
@@ -41,11 +54,12 @@ const Api = {
       headers: HEADERS,
     })
   },
-  /**
-   * @param {Balance} jar
-   * @returns
-   */
-  addBalanceToJar(jar) {
+  getBalance(balance: Balance) {
+    return fetch<GetBalance>(`/v4/profiles/${PROFILE_ID}/balances/${BALANCES[balance]}`, {
+      headers: HEADERS,
+    })
+  },
+  addBalanceToJar(jar: Balance) {
     if (!jar) {
       throw new Error('Jar is required')
     }
@@ -64,10 +78,7 @@ const Api = {
     })
   },
   automateBudgets() {
-    /**
-     * @type {Balance[]}
-     */
-    const budgetedBalances = [
+    const budgetedBalances: Balance[] = [
       'insurance',
       'car_insurance',
       'tax',
@@ -76,17 +87,15 @@ const Api = {
       'living_expense',
       'house',
     ]
-    return Promise.all(
-      budgetedBalances.map((jar) => Api.addBalanceToJar(jar).then((response) => response.json()))
-    )
+    return Promise.all(budgetedBalances.map((jar) => Api.addBalanceToJar(jar)))
   },
 }
 
 export default Api
 
-/**
- * @type {typeof nodeFetch}
- */
-const fetch = (url, options) => {
-  return nodeFetch(`${API_URL}${url}`, options)
+function fetch<T>(
+  url: Parameters<typeof nodeFetch>[0],
+  options: Parameters<typeof nodeFetch>[1]
+): Promise<T> {
+  return nodeFetch(`${API_URL}${url}`, options).then((response) => response.json() as Promise<T>)
 }

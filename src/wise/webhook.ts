@@ -1,10 +1,11 @@
 import type { Request, Response } from 'express'
 import Api from './api.js'
 import { isVerified } from './verify.js'
+import { sendNotification } from '../line/api.js'
 
 const isDev = process.env.NODE_ENV === 'development'
 
-export function wisePost(req: Request, res: Response) {
+export async function wisePost(req: Request, res: Response) {
   const originalBody = req.body
   const signatureHeader: string = req.header('x-signature-sha256') || ''
   try {
@@ -12,7 +13,7 @@ export function wisePost(req: Request, res: Response) {
     if (isVerified(originalBody, signatureHeader) || isDev) {
       console.log('body', JSON.stringify(jsonBody, null, 2))
       if (jsonBody.type === 'balances#update') {
-        handleBalanceUpdate(jsonBody)
+        await handleBalanceUpdate(jsonBody)
       }
     } else {
       console.error('Invalid signature')
@@ -33,15 +34,27 @@ interface BalanceUpdateEvent {
     post_transaction_balance_amount: number
     transaction_type: 'credit' | 'debit'
     currency: 'USD'
+    channel_name: 'TRANSFER' | 'BALANCE' | 'CARD'
+    occurred_at: string
   }
 }
-function handleBalanceUpdate(event: BalanceUpdateEvent) {
-  if (event.data.transaction_type === 'credit') {
+
+async function handleBalanceUpdate(event: BalanceUpdateEvent) {
+  const eventData = event.data
+  // Only handle USD
+  if (eventData.currency !== 'USD') {
+    console.log('Not USD, ignore')
+    return
+  }
+
+  if (eventData.transaction_type === 'credit') {
     // received money
-    const isSalary = event.data.amount > (Number(process.env.WISE_SALARY_THRESHOLD) || 99999999999)
+    const isSalary =
+      eventData.amount > (Number(process.env.WISE_SALARY_THRESHOLD) || 99999999999) &&
+      eventData.channel_name === 'TRANSFER'
     if (isSalary) {
       console.log('is Salary')
-      Api.automateBudgets()
+      await Api.automateBudgets()
         .then((responses) => {
           console.log('automate budgets', responses)
         })
@@ -49,7 +62,19 @@ function handleBalanceUpdate(event: BalanceUpdateEvent) {
     }
   }
 
-  if (event.data.transaction_type === 'debit') {
-    // spent money
+  if (eventData.transaction_type === 'debit') {
+    if (eventData.post_transaction_balance_amount < 50) {
+      console.log('Balance low, notify')
+
+      const savingBalance = await Api.getBalance('living_expense')
+      sendNotification({
+        amount: {
+          spent: eventData.amount,
+          balance: eventData.post_transaction_balance_amount,
+          savingBalance: savingBalance.amount.value,
+        },
+        timestamp: eventData.occurred_at,
+      })
+    }
   }
 }

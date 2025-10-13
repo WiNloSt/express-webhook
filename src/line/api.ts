@@ -1,11 +1,20 @@
 const { LINE_USER_ID, LINE_CHANNEL_ACCESS_TOKEN } = process.env
 
-export function sendNotification(message: string) {
+interface Notification {
+  timestamp: string
+  amount: {
+    balance: number
+    spent: number
+    savingBalance: number
+  }
+}
+
+export async function sendNotification(notification: Notification) {
   return fetch('https://api.line.me/v2/bot/message/push', {
     method: 'POST',
     body: JSON.stringify({
       to: LINE_USER_ID,
-      messages: [createFlexMessage()],
+      messages: [createFlexMessage(notification)],
     }),
     headers: {
       'Content-Type': 'application/json',
@@ -21,7 +30,7 @@ export function sendNotification(message: string) {
     })
 }
 
-function createFlexMessage() {
+function createFlexMessage(notification: Notification) {
   return {
     type: 'flex',
     altText: 'balance low',
@@ -41,7 +50,7 @@ function createFlexMessage() {
           },
           {
             type: 'text',
-            text: 'Fri 10 Oct 25 16:24',
+            text: formatDate(notification.timestamp),
             align: 'start',
             size: 'xs',
             gravity: 'center',
@@ -52,9 +61,9 @@ function createFlexMessage() {
             margin: 'lg',
           },
         ],
-        paddingTop: '19px',
         paddingAll: '12px',
-        paddingBottom: '16px',
+        paddingTop: '19px',
+        paddingBottom: 'none',
       },
       body: {
         type: 'box',
@@ -72,12 +81,11 @@ function createFlexMessage() {
               },
               {
                 type: 'text',
-                text: '-$50.00',
+                text: formatCurrency(notification.amount.spent),
                 align: 'end',
                 color: '#e74c3c',
               },
             ],
-            flex: 1,
           },
           {
             type: 'box',
@@ -90,14 +98,36 @@ function createFlexMessage() {
               },
               {
                 type: 'text',
-                text: '$1234.00',
+                text: formatCurrency(notification.amount.balance),
                 align: 'end',
               },
             ],
           },
+          {
+            type: 'separator',
+            margin: 'lg',
+          },
+          {
+            type: 'box',
+            layout: 'horizontal',
+            contents: [
+              {
+                type: 'text',
+                text: 'Saving balance',
+                color: '#8C8C8C',
+              },
+              {
+                type: 'text',
+                text: formatCurrency(notification.amount.savingBalance),
+                align: 'end',
+              },
+            ],
+            margin: 'lg',
+          },
         ],
-        spacing: 'md',
         paddingAll: '12px',
+        spacing: 'md',
+        margin: 'none',
       },
       footer: {
         type: 'box',
@@ -108,17 +138,37 @@ function createFlexMessage() {
             style: 'primary',
             action: {
               type: 'postback',
-              label: 'Add $50 to balance',
+              label: 'Add $50 from saving',
               data: 'action=add_balance&amount=50',
             },
           },
         ],
       },
       styles: {
+        body: {
+          separator: false,
+        },
         footer: {
           separator: false,
         },
       },
     },
   }
+}
+
+// Helper function to format ISO datetime string as "Tue 31 Oct 25 16:24" using native Intl API
+function formatDate(isoDatetime: string): string {
+  return Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(isoDatetime))
+}
+
+function formatCurrency(amount: number) {
+  return Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount)
 }
