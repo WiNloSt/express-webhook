@@ -37,5 +37,7 @@ export function linePost(req: Request, res: Response) {
 }
 
 export function debugLineGet(req: Request, res: Response) {
-  sendNotification('Debug message')
+  if (process.env.NODE_ENV === 'development') {
+    sendNotification('Debug message')
+  }
 }

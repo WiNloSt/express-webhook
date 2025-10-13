@@ -46,7 +46,6 @@ const Api = {
    * @returns
    */
   addBalanceToJar(jar) {
-    return Promise.resolve()
     if (!jar) {
       throw new Error('Jar is required')
     }
