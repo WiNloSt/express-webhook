@@ -38,7 +38,7 @@ interface BalanceUpdateEvent {
 function handleBalanceUpdate(event: BalanceUpdateEvent) {
   if (event.data.transaction_type === 'credit') {
     // received money
-    const isSalary = event.data.amount > (Number(process.env.WISE_SALARY_THRESHOLD) || 0)
+    const isSalary = event.data.amount > (Number(process.env.WISE_SALARY_THRESHOLD) || 99999999999)
     if (isSalary) {
       console.log('is Salary')
       Api.automateBudgets()
