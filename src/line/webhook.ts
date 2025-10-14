@@ -66,10 +66,9 @@ async function handleLineWebhook(webhookEvent: LineEvent) {
     ) {
       console.log('Adding money to the USD balance')
 
-      const AMOUNT_TO_ADD_TO_BALANCE = 50
       const response = await Api.takeBalanceFromJar(
         'living_expense',
-        AMOUNT_TO_ADD_TO_BALANCE,
+        Number(postbackData.amount),
         postbackData.action_id
       )
 
@@ -80,7 +79,7 @@ async function handleLineWebhook(webhookEvent: LineEvent) {
       )!.value
       reply(
         `Added ${formatCurrency(
-          AMOUNT_TO_ADD_TO_BALANCE
+          Number(postbackData.amount)
         )} to USD balance. New balance: ${formatCurrency(newUsdBalance)}`,
         event.replyToken
       )

@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { AMOUNT_TO_TAKE_FROM_SAVINGS } from '../wise/env'
 const { LINE_USER_ID, LINE_CHANNEL_ACCESS_TOKEN } = process.env
 
 interface Notification {
@@ -151,29 +152,33 @@ function createFlexMessage(notification: Notification) {
         spacing: 'md',
         margin: 'none',
       },
-      footer: {
-        type: 'box',
-        layout: 'vertical',
-        contents: [
-          {
-            type: 'text',
-            color: '#8C8C8C',
-            size: 'xs',
-            text: 'valid for 5 min',
-            align: 'end',
-          },
-          {
-            type: 'button',
-            style: 'primary',
-            action: {
-              type: 'postback',
-              label: 'Add $50 from saving',
-              data: `action=add_balance&amount=50&action_id=${crypto.randomUUID()}&timestamp=${new Date().toISOString()}`,
+      ...(AMOUNT_TO_TAKE_FROM_SAVINGS <= notification.amount.savingBalance
+        ? {
+            footer: {
+              type: 'box',
+              layout: 'vertical',
+              contents: [
+                {
+                  type: 'text',
+                  color: '#8C8C8C',
+                  size: 'xs',
+                  text: 'valid for 5 min',
+                  align: 'end',
+                },
+                {
+                  type: 'button',
+                  style: 'primary',
+                  action: {
+                    type: 'postback',
+                    label: `Add $${AMOUNT_TO_TAKE_FROM_SAVINGS} from saving`,
+                    data: `action=add_balance&amount=${AMOUNT_TO_TAKE_FROM_SAVINGS}&action_id=${crypto.randomUUID()}&timestamp=${new Date().toISOString()}`,
+                  },
+                  margin: 'xs',
+                },
+              ],
             },
-            margin: 'xs',
-          },
-        ],
-      },
+          }
+        : {}),
       styles: {
         body: {
           separator: false,

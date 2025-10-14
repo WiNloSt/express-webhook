@@ -2,7 +2,7 @@ import type { Request, Response } from 'express'
 import Api from './api.js'
 import { isVerified } from './verify.js'
 import { sendLowBalanceNotification } from '../line/api.js'
-import { BALANCES } from './env.js'
+import { BALANCES, LOW_BALANCE_THRESHOLD } from './env.js'
 
 const isDev = process.env.NODE_ENV === 'development'
 
@@ -65,7 +65,7 @@ async function handleBalanceUpdate(event: BalanceUpdateEvent) {
   }
 
   if (eventData.transaction_type === 'debit') {
-    if (eventData.post_transaction_balance_amount < 50) {
+    if (eventData.post_transaction_balance_amount < LOW_BALANCE_THRESHOLD) {
       console.log('Balance low, notify')
 
       const savingBalance = await Api.getBalance('living_expense')
