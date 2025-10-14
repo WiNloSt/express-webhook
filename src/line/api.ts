@@ -171,7 +171,9 @@ function createFlexMessage(notification: Notification) {
                   action: {
                     type: 'postback',
                     label: `Add $${AMOUNT_TO_TAKE_FROM_SAVINGS} from saving`,
-                    data: `action=add_balance&amount=${AMOUNT_TO_TAKE_FROM_SAVINGS}&action_id=${crypto.randomUUID()}&timestamp=${new Date().toISOString()}`,
+                    data: `action=add_balance&amount=${AMOUNT_TO_TAKE_FROM_SAVINGS}&action_id=${crypto.randomUUID()}&timestamp=${
+                      notification.timestamp
+                    }`,
                   },
                   margin: 'xs',
                 },

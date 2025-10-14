@@ -69,9 +69,12 @@ async function handleLineWebhook(webhookEvent: LineEvent) {
 
     if (
       postbackData.action === 'add_balance' &&
+      // Only allow the latest notification to be processed
+      postbackData.timestamp === getLatestNotificationTimestamp() &&
+      // 5 minute validity
       Date.now() - new Date(postbackData.timestamp).getTime() <= 5 * MINUTE &&
-      !balanceMovementSuccessActionIds.has(postbackData.action_id) &&
-      postbackData.timestamp === getLatestNotificationTimestamp()
+      // hasn't been processed before
+      !balanceMovementSuccessActionIds.has(postbackData.action_id)
     ) {
       console.log('Adding money to the USD balance')
 
