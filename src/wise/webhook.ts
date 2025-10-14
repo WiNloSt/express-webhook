@@ -3,6 +3,7 @@ import Api from './api.js'
 import { isVerified } from './verify.js'
 import { sendLowBalanceNotification } from '../line/api.js'
 import { BALANCES, LOW_BALANCE_THRESHOLD } from './env.js'
+import { setLatestNotificationTimestamp } from '../share/util.js'
 
 const isDev = process.env.NODE_ENV === 'development'
 
@@ -76,6 +77,8 @@ async function handleBalanceUpdate(event: BalanceUpdateEvent) {
           savingBalance: savingBalance.amount.value,
         },
         timestamp: eventData.occurred_at,
+      }).then(() => {
+        setLatestNotificationTimestamp(eventData.occurred_at)
       })
     }
   }

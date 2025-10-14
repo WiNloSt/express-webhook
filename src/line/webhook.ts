@@ -3,6 +3,7 @@ import { isVerified } from './verify'
 import Api from '../wise/api'
 import { reply } from './api'
 import { BALANCES } from '../wise/env'
+import { getLatestNotificationTimestamp } from '../share/util'
 
 interface LineEvent {
   destination: string
@@ -69,7 +70,8 @@ async function handleLineWebhook(webhookEvent: LineEvent) {
     if (
       postbackData.action === 'add_balance' &&
       Date.now() - new Date(postbackData.timestamp).getTime() <= 5 * MINUTE &&
-      !balanceMovementSuccessActionIds.has(postbackData.action_id)
+      !balanceMovementSuccessActionIds.has(postbackData.action_id) &&
+      postbackData.timestamp === getLatestNotificationTimestamp()
     ) {
       console.log('Adding money to the USD balance')
 
