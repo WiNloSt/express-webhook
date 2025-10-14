@@ -36,6 +36,13 @@ export async function linePost(req: Request, res: Response) {
 
 const balanceMovementSuccessActionIds = new Set<string>()
 
+function addBalanceMovementSuccessActionId(actionId: string) {
+  balanceMovementSuccessActionIds.add(actionId)
+  setTimeout(() => {
+    balanceMovementSuccessActionIds.delete(actionId)
+  }, 5 * MINUTE)
+}
+
 interface PostBackData {
   action: 'add_balance' | 'unknown'
   amount: string
@@ -72,7 +79,7 @@ async function handleLineWebhook(webhookEvent: LineEvent) {
         postbackData.action_id
       )
 
-      balanceMovementSuccessActionIds.add(postbackData.action_id)
+      addBalanceMovementSuccessActionId(postbackData.action_id)
 
       const newUsdBalance = response.balancesAfter.find(
         (balance) => balance.id === BALANCES.usd
