@@ -1,11 +1,9 @@
 let latestNotificationTimestamp: string
 
-function getLatestNotificationTimestamp() {
+export function getLatestNotificationTimestamp() {
   return latestNotificationTimestamp
 }
 
-function setLatestNotificationTimestamp(timestamp: string) {
+export function setLatestNotificationTimestamp(timestamp: string) {
   latestNotificationTimestamp = timestamp
 }
-
-export { getLatestNotificationTimestamp, setLatestNotificationTimestamp }
