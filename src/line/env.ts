@@ -1,0 +1,1 @@
+export const MESSAGE_VALIDITY_DURATION_MIN = 10

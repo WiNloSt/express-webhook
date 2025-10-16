@@ -4,6 +4,7 @@ import Api from '../wise/api'
 import { reply } from './api'
 import { BALANCES } from '../wise/env'
 import { getLatestNotificationTimestamp } from '../share/util'
+import { MESSAGE_VALIDITY_DURATION_MIN } from './env'
 
 interface LineEvent {
   destination: string
@@ -71,8 +72,9 @@ async function handleLineWebhook(webhookEvent: LineEvent) {
       postbackData.action === 'add_balance' &&
       // Only allow the latest notification to be processed
       postbackData.timestamp === getLatestNotificationTimestamp() &&
-      // 5 minute validity
-      Date.now() - new Date(postbackData.timestamp).getTime() <= 5 * MINUTE &&
+      // message validity
+      Date.now() - new Date(postbackData.timestamp).getTime() <=
+        MESSAGE_VALIDITY_DURATION_MIN * MINUTE &&
       // hasn't been processed before
       !balanceMovementSuccessActionIds.has(postbackData.action_id)
     ) {

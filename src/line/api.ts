@@ -1,5 +1,6 @@
 import crypto from 'crypto'
 import { AMOUNT_TO_TAKE_FROM_SAVINGS } from '../wise/env'
+import { MESSAGE_VALIDITY_DURATION_MIN } from './env'
 const { LINE_USER_ID, LINE_CHANNEL_ACCESS_TOKEN } = process.env
 
 interface Notification {
@@ -162,7 +163,7 @@ function createFlexMessage(notification: Notification) {
                   type: 'text',
                   color: '#8C8C8C',
                   size: 'xs',
-                  text: 'valid for 5 min',
+                  text: `valid for ${MESSAGE_VALIDITY_DURATION_MIN} min`,
                   align: 'end',
                 },
                 {
