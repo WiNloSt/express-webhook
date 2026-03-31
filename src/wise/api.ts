@@ -11,12 +11,13 @@ export type Balance =
   | 'usd'
   | 'saving'
   | 'insurance'
-  | 'car_insurance'
   | 'tax'
   | 'child'
   | 'travel'
   | 'living_expense'
   | 'house'
+  | 'health'
+  | 'fun'
 
 type Currency = 'USD'
 
@@ -30,20 +31,21 @@ interface GetBalance {
 interface BalanceMovement {
   balancesAfter: [
     { id: number; currency: Currency; value: number },
-    { id: number; currency: Currency; value: number }
+    { id: number; currency: Currency; value: number },
   ]
 }
 
 const BALANCES_BUDGET: Record<Balance, number> = {
   usd: 0,
   saving: 0,
-  insurance: 180,
-  car_insurance: 50,
+  insurance: 230,
   tax: 100,
-  child: 300,
+  child: 200,
   travel: 200,
-  living_expense: 400,
+  living_expense: 450,
   house: 150,
+  health: 50,
+  fun: 50,
 }
 
 const Api = {
@@ -105,12 +107,13 @@ const Api = {
   automateBudgets() {
     const budgetedBalances: Balance[] = [
       'insurance',
-      'car_insurance',
       'tax',
       'child',
       'travel',
       'living_expense',
       'house',
+      'health',
+      'fun',
     ]
     return Promise.all(budgetedBalances.map((jar) => Api.addBalanceToJar(jar)))
   },
@@ -120,7 +123,7 @@ export default Api
 
 function fetch<T>(
   url: Parameters<typeof nodeFetch>[0],
-  options: Parameters<typeof nodeFetch>[1]
+  options: Parameters<typeof nodeFetch>[1],
 ): Promise<WithResponse<T>> {
   return nodeFetch(`${API_URL}${url}`, options)
     .then((response) => {
