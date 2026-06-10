@@ -48,6 +48,21 @@ const BALANCES_BUDGET: Record<Balance, number> = {
   fun: 50,
 }
 
+// Derive a stable UUID (v4-shaped) from a seed so the same logical operation
+// produces the same `X-idempotence-uuid` across retries / webhook re-deliveries.
+function deterministicUuid(seed: string): string {
+  const hex = crypto.createHash('sha256').update(seed).digest('hex')
+  const version = '4'
+  const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16)
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    version + hex.slice(13, 16),
+    variant + hex.slice(17, 20),
+    hex.slice(20, 32),
+  ].join('-')
+}
+
 const Api = {
   listProfiles() {
     console.log({ HEADERS })
@@ -68,7 +83,7 @@ const Api = {
       headers: HEADERS,
     })
   },
-  addBalanceToJar(jar: Balance) {
+  addBalanceToJar(jar: Balance, idempotenceKey?: string) {
     if (!jar) {
       throw new Error('`jar` is required')
     }
@@ -80,9 +95,14 @@ const Api = {
       sourceBalanceId: BALANCES.usd,
       targetBalanceId: BALANCES[jar],
     })
+    // Stable key so a retried/re-delivered request is deduped by Wise instead of
+    // allocating the budget twice. Falls back to random only when no seed given.
+    const idempotenceUuid = idempotenceKey
+      ? deterministicUuid(`add:${jar}:${idempotenceKey}`)
+      : crypto.randomUUID()
     return fetch(`/v2/profiles/${PROFILE_ID}/balance-movements`, {
       method: 'POST',
-      headers: { ...HEADERS, 'X-idempotence-uuid': crypto.randomUUID() },
+      headers: { ...HEADERS, 'X-idempotence-uuid': idempotenceUuid },
       body: body,
     })
   },
@@ -104,7 +124,7 @@ const Api = {
       body: body,
     })
   },
-  automateBudgets() {
+  automateBudgets(idempotenceKey?: string) {
     const budgetedBalances: Balance[] = [
       'insurance',
       'tax',
@@ -115,24 +135,63 @@ const Api = {
       'health',
       'fun',
     ]
-    return Promise.all(budgetedBalances.map((jar) => Api.addBalanceToJar(jar)))
+    return Promise.all(budgetedBalances.map((jar) => Api.addBalanceToJar(jar, idempotenceKey)))
   },
 }
 
 export default Api
 
-function fetch<T>(
+const MAX_ATTEMPTS = 5
+const BASE_BACKOFF_MS = 500
+const TRANSIENT_ERROR_CODES = ['EAI_AGAIN', 'ENOTFOUND', 'ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED']
+
+function isTransientError(error: unknown): boolean {
+  const code = (error as { code?: string })?.code
+  return code !== undefined && TRANSIENT_ERROR_CODES.includes(code)
+}
+
+function isTransientStatus(status: number): boolean {
+  return status === 429 || status >= 500
+}
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds))
+}
+
+async function fetch<T>(
   url: Parameters<typeof nodeFetch>[0],
   options: Parameters<typeof nodeFetch>[1],
 ): Promise<WithResponse<T>> {
-  return nodeFetch(`${API_URL}${url}`, options)
-    .then((response) => {
-      return response.json().then((body) => ({ response, body: body as Record<string, unknown> }))
-    })
-    .then(({ response, body }) => {
+  let lastError: unknown
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const response = await nodeFetch(`${API_URL}${url}`, options)
+
+      if (isTransientStatus(response.status) && attempt < MAX_ATTEMPTS) {
+        const backoff = BASE_BACKOFF_MS * 2 ** (attempt - 1)
+        console.warn(`Wise API ${response.status} for ${url}, retry ${attempt}/${MAX_ATTEMPTS} in ${backoff}ms`)
+        await delay(backoff)
+        continue
+      }
+
+      const body = (await response.json()) as Record<string, unknown>
       body._response = response
       return body as WithResponse<T>
-    })
+    } catch (error) {
+      lastError = error
+      if (!isTransientError(error) || attempt === MAX_ATTEMPTS) {
+        throw error
+      }
+      const backoff = BASE_BACKOFF_MS * 2 ** (attempt - 1)
+      console.warn(
+        `Wise API transient error for ${url} (${(error as { code?: string }).code}), retry ${attempt}/${MAX_ATTEMPTS} in ${backoff}ms`,
+      )
+      await delay(backoff)
+    }
+  }
+
+  throw lastError
 }
 
 type WithResponse<T> = T & {
