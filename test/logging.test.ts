@@ -262,6 +262,47 @@ describe('line webhook log', () => {
     assert.equal((await post('/line-jiah-webhook', next, { 'x-line-signature': valid })).status, 200)
   })
 
+  test('a failing LINE reply is logged and the server keeps answering', async (t) => {
+    const { default: Api } = await import('../src/wise/api.js')
+    const { setLatestNotificationTimestamp } = await import('../src/share/util.js')
+    const timestamp = new Date().toISOString()
+    setLatestNotificationTimestamp(timestamp)
+    t.mock.method(Api, 'takeBalanceFromJar', async () => ({
+      balancesAfter: [{ id: USD_BALANCE_ID, currency: 'USD', value: 1 }],
+      _response: { status: 200 },
+    }))
+    // A processed action id is forgotten by a 5-minute timer; unref it so it
+    // does not hold the test run open.
+    const realSetTimeout = globalThis.setTimeout
+    t.mock.method(globalThis, 'setTimeout', ((...args: Parameters<typeof setTimeout>) =>
+      realSetTimeout(...args).unref()) as typeof setTimeout)
+    const realFetch = globalThis.fetch
+    t.mock.method(globalThis, 'fetch', (input: string | URL | Request, init?: RequestInit) =>
+      String(input).startsWith('https://api.line.me/')
+        ? Promise.reject(Object.assign(new TypeError('fetch failed'), { code: 'ECONNRESET' }))
+        : realFetch(input, init),
+    )
+    const body = JSON.stringify({
+      destination: 'Usyntheticdestination00000000000001',
+      events: [
+        {
+          type: 'postback',
+          webhookEventId: 'SYNTHETICEVENT02',
+          replyToken: 'synthetic-reply-token',
+          postback: { data: `action=add_balance&amount=12&action_id=synthetic-action-1&timestamp=${timestamp}` },
+        },
+      ],
+    })
+    const signature = crypto.createHmac('sha256', LINE_SECRET).update(body, 'utf8').digest('base64')
+    const { status, log } = await post('/line-jiah-webhook', body, { 'x-line-signature': signature })
+    assert.equal(status, 200)
+    assert.match(log, /action="jar top-up \(Wise status 200\); LINE reply failed: TypeError\/ECONNRESET"$/)
+    logged = []
+    const next = postback()
+    const valid = crypto.createHmac('sha256', LINE_SECRET).update(next, 'utf8').digest('base64')
+    assert.equal((await post('/line-jiah-webhook', next, { 'x-line-signature': valid })).status, 200)
+  })
+
   test('LOG_BODIES=1 logs the LINE body again', async () => {
     process.env.LOG_BODIES = '1'
     const body = postback()

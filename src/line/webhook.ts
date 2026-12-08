@@ -105,13 +105,18 @@ async function handleLineWebhook(webhookEvent: LineEvent, actions: string[]) {
       const newUsdBalance = response.balancesAfter.find(
         (balance) => balance.id === BALANCES.usd
       )!.value
-      reply(
+      actions.push(`jar top-up (Wise status ${response._response.status})`)
+      // The top-up has happened, so a failed reply is logged, not thrown: a
+      // floating rejection here would end the process.
+      await reply(
         `Added ${formatCurrency(
           Number(postbackData.amount)
         )} to USD balance. New balance: ${formatCurrency(newUsdBalance)}`,
         event.replyToken
+      ).then(
+        () => actions.push('LINE reply sent'),
+        (error) => actions.push(`LINE reply failed: ${describeError(error)}`)
       )
-      actions.push(`jar top-up (Wise status ${response._response.status}), LINE reply requested`)
     } else {
       actions.push('ignored: postback not the latest, expired or repeated')
     }
