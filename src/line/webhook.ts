@@ -5,6 +5,7 @@ import { reply } from './api'
 import { BALANCES } from '../wise/env'
 import { getLatestNotificationTimestamp } from '../share/util'
 import { MESSAGE_VALIDITY_DURATION_MIN } from './env'
+import { logBody, safeToken, startWebhookLog } from '../share/log'
 
 interface LineEvent {
   destination: string
@@ -15,6 +16,7 @@ interface MessageEvent {
   type: 'message'
   message: any
   replyToken: string
+  webhookEventId?: string
 }
 
 interface PostbackEvent {
@@ -23,14 +25,23 @@ interface PostbackEvent {
     data: string
   }
   replyToken: string
+  webhookEventId?: string
 }
 
 export async function linePost(req: Request, res: Response) {
+  const log = startWebhookLog('line-webhook', req, res)
   const originalBody = req.body
+  logBody('body', originalBody)
   const jsonBody = JSON.parse(originalBody) as LineEvent
-  console.log({ body: JSON.stringify(jsonBody, null, 2) })
+  const firstEvent = jsonBody.events?.[0]
+  log.eventType = safeToken(firstEvent?.type)
+  log.deliveryId = safeToken(firstEvent?.webhookEventId)
   if (isVerified(originalBody, req.header('x-line-signature') as string)) {
-    await handleLineWebhook(jsonBody)
+    log.signature = 'ok'
+    await handleLineWebhook(jsonBody, log.actions)
+  } else {
+    log.signature = 'failed'
+    log.actions.push('ignored: invalid signature')
   }
 
   res.send('success')
@@ -55,10 +66,10 @@ interface PostBackData {
 }
 
 const MINUTE = 60 * 1000
-async function handleLineWebhook(webhookEvent: LineEvent) {
+async function handleLineWebhook(webhookEvent: LineEvent, actions: string[]) {
   const event = webhookEvent.events[0]
   if (!event) {
-    console.log('No event found')
+    actions.push('ignored: no event')
     return
   }
 
@@ -66,7 +77,6 @@ async function handleLineWebhook(webhookEvent: LineEvent) {
     const postbackData = Object.fromEntries(
       new URLSearchParams(event.postback.data).entries()
     ) as unknown as PostBackData
-    console.log('postback data', postbackData)
 
     if (
       postbackData.action === 'add_balance' &&
@@ -78,8 +88,6 @@ async function handleLineWebhook(webhookEvent: LineEvent) {
       // hasn't been processed before
       !balanceMovementSuccessActionIds.has(postbackData.action_id)
     ) {
-      console.log('Adding money to the USD balance')
-
       const response = await Api.takeBalanceFromJar(
         'living_expense',
         Number(postbackData.amount),
@@ -97,7 +105,12 @@ async function handleLineWebhook(webhookEvent: LineEvent) {
         )} to USD balance. New balance: ${formatCurrency(newUsdBalance)}`,
         event.replyToken
       )
+      actions.push(`jar top-up (Wise status ${response._response.status}), LINE reply requested`)
+    } else {
+      actions.push('ignored: postback not the latest, expired or repeated')
     }
+  } else {
+    actions.push('ignored: not a postback')
   }
 }
 

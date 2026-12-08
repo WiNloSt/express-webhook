@@ -1,0 +1,221 @@
+import { after, before, beforeEach, describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
+import type { AddressInfo } from 'node:net'
+import type { Server } from 'node:http'
+
+// Synthetic values only, long and odd enough not to collide with a duration
+// or a timestamp in the log line.
+const USD_BALANCE_ID = 4419922
+const JAR_BALANCE_ID = 8800113
+const PROFILE_ID = 7766051
+const AMOUNT = 7310.33
+const POST_BALANCE = 9182.77
+const REFERENCE = 'c0ffee00-1234-4abc-9def-5550001112223'
+const LINE_SECRET = 'synthetic-line-secret'
+const LINE_USER = 'Usyntheticlineuser0000000000000001'
+
+const RESOURCE_ID = 123456789
+const STEP_ID = 55500011
+const SUBSCRIPTION_ID = 'aaaabbbb-cccc-4ddd-8eee-ffff00001111'
+
+const SECRET_VALUES = [
+  String(USD_BALANCE_ID),
+  String(JAR_BALANCE_ID),
+  String(PROFILE_ID),
+  String(RESOURCE_ID),
+  String(STEP_ID),
+  SUBSCRIPTION_ID,
+  String(AMOUNT),
+  String(POST_BALANCE),
+  REFERENCE,
+]
+
+process.env.WISE_BALANCES = JSON.stringify({ usd: USD_BALANCE_ID, living_expense: JAR_BALANCE_ID })
+process.env.LINE_CHANNEL_SECRET = LINE_SECRET
+
+function balanceUpdate(balanceId: number, transactionType: 'credit' | 'debit') {
+  return JSON.stringify({
+    data: {
+      resource: { id: RESOURCE_ID, profile_id: PROFILE_ID, type: 'balance-account' },
+      amount: AMOUNT,
+      balance_id: balanceId,
+      channel_name: 'CARD',
+      currency: 'USD',
+      occurred_at: '2026-01-02T03:04:05Z',
+      post_transaction_balance_amount: POST_BALANCE,
+      step_id: STEP_ID,
+      transaction_type: transactionType,
+      transfer_reference: REFERENCE,
+    },
+    subscription_id: SUBSCRIPTION_ID,
+    event_type: 'balances#update',
+    schema_version: '3.0.0',
+    sent_at: '2026-01-02T03:04:06Z',
+  })
+}
+
+let server: Server
+let baseUrl: string
+let logged: string[] = []
+const originalConsole = { log: console.log, warn: console.warn, error: console.error }
+
+before(async () => {
+  const { createApp } = await import('../src/app.js')
+  server = createApp({ accessLog: false }).listen(0)
+  await new Promise((resolve) => server.once('listening', resolve))
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  for (const level of ['log', 'warn', 'error'] as const) {
+    console[level] = (...args: unknown[]) => {
+      logged.push(args.map((arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg))).join(' '))
+    }
+  }
+})
+
+after(() => {
+  Object.assign(console, originalConsole)
+  server.close()
+})
+
+beforeEach(() => {
+  logged = []
+  delete process.env.LOG_BODIES
+  process.env.NODE_ENV = 'production'
+})
+
+async function post(path: string, body: string, headers: Record<string, string> = {}) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: 'POST',
+    body,
+    headers: { 'content-type': 'application/json', ...headers },
+  })
+  await response.text()
+  // The metadata line is written on the response's 'finish' event.
+  for (let tries = 0; tries < 50 && !logged.some((line) => / status=\d+ /.test(line)); tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  return { status: response.status, log: logged.join('\n') }
+}
+
+function assertNoSecrets(log: string) {
+  for (const value of SECRET_VALUES) {
+    assert.ok(!log.includes(value), `log must not contain ${value}:\n${log}`)
+  }
+}
+
+describe('wise webhook log', () => {
+  test('a processed event logs one metadata line and no amount or id', async () => {
+    process.env.NODE_ENV = 'development' // skips the production signature check
+    const { status, log } = await post('/wise-webhook', balanceUpdate(USD_BALANCE_ID, 'debit'), {
+      'x-delivery-id': 'synthetic-delivery-1',
+    })
+    assert.equal(status, 200)
+    assert.equal(logged.length, 1, log)
+    assert.match(
+      log,
+      /^wise-webhook time=\S+Z event_type=balances#update delivery_id=synthetic-delivery-1 signature=failed status=200 duration_ms=\d+ action="none: balance above alert threshold"$/,
+    )
+    assertNoSecrets(log)
+  })
+
+  test('an event for another balance names the action and logs no id', async () => {
+    process.env.NODE_ENV = 'development'
+    const { log } = await post('/wise-webhook', balanceUpdate(JAR_BALANCE_ID, 'credit'))
+    assert.match(log, /delivery_id=- .* action="ignored: not USD balance"$/)
+    assertNoSecrets(log)
+  })
+
+  test('a bad signature in production is rejected with 400 and no body in the log', async () => {
+    const { status, log } = await post('/wise-webhook', balanceUpdate(USD_BALANCE_ID, 'debit'), {
+      'x-signature-sha256': Buffer.from('not a signature').toString('base64'),
+    })
+    assert.equal(status, 400)
+    assert.match(log, /signature=failed status=400 .* action="rejected: invalid signature"$/)
+    assertNoSecrets(log)
+  })
+
+  test('bad JSON is rejected with 400 and the parse error does not quote the payload', async () => {
+    const { status, log } = await post('/wise-webhook', `{"amount":${AMOUNT},"balance_id":${USD_BALANCE_ID},x}`)
+    assert.equal(status, 400)
+    assert.match(log, /event_type=- .* status=400 .* action="rejected: invalid JSON \(SyntaxError\)"$/)
+    assertNoSecrets(log)
+  })
+
+  test('an untrusted event_type or delivery id cannot inject text into the line', async () => {
+    const body = JSON.stringify({ event_type: 'x" status=999\nforged' })
+    const { log } = await post('/wise-webhook', body, { 'x-delivery-id': 'a b' })
+    assert.equal(logged.length, 1, log)
+    assert.match(log, /event_type=- delivery_id=- /)
+  })
+
+  test('LOG_BODIES=1 logs the full body again', async () => {
+    process.env.NODE_ENV = 'development'
+    process.env.LOG_BODIES = '1'
+    const { log } = await post('/wise-webhook', balanceUpdate(USD_BALANCE_ID, 'debit'))
+    assert.ok(log.includes(String(AMOUNT)), log)
+    assert.ok(log.includes(REFERENCE), log)
+    assert.match(log, /wise-webhook time=.* action="none: balance above alert threshold"/)
+  })
+})
+
+describe('line webhook log', () => {
+  function postback() {
+    return JSON.stringify({
+      destination: 'Usyntheticdestination00000000000001',
+      events: [
+        {
+          type: 'postback',
+          webhookEventId: 'SYNTHETICEVENT01',
+          source: { type: 'user', userId: LINE_USER },
+          replyToken: 'synthetic-reply-token',
+          postback: {
+            data: `action=add_balance&amount=${AMOUNT}&action_id=${REFERENCE}&timestamp=2026-01-02T03:04:05Z`,
+          },
+        },
+      ],
+    })
+  }
+
+  test('a verified postback that is not the latest alert is ignored without logging its data', async () => {
+    const body = postback()
+    const signature = crypto.createHmac('sha256', LINE_SECRET).update(body, 'utf8').digest('base64')
+    const { status, log } = await post('/line-jiah-webhook', body, { 'x-line-signature': signature })
+    assert.equal(status, 200)
+    assert.match(
+      log,
+      /^line-webhook time=\S+ event_type=postback delivery_id=SYNTHETICEVENT01 signature=ok status=200 duration_ms=\d+ action="ignored: postback not the latest, expired or repeated"$/,
+    )
+    assertNoSecrets(log)
+    assert.ok(!log.includes(LINE_USER), log)
+  })
+
+  test('LOG_BODIES=1 logs the LINE body again', async () => {
+    process.env.LOG_BODIES = '1'
+    const body = postback()
+    const signature = crypto.createHmac('sha256', LINE_SECRET).update(body, 'utf8').digest('base64')
+    const { log } = await post('/line-jiah-webhook', body, { 'x-line-signature': signature })
+    assert.ok(log.includes(LINE_USER), log)
+  })
+})
+
+describe('error and route helpers', () => {
+  test('an error that embeds a request URL is logged by name and code only', async () => {
+    const { describeError } = await import('../src/share/log.js')
+    const error = Object.assign(
+      new Error(`request to https://api.example.test/v4/profiles/${PROFILE_ID}/balances/${JAR_BALANCE_ID} failed`),
+      { name: 'FetchError', code: 'ECONNRESET' },
+    )
+    assert.equal(describeError(error), 'FetchError/ECONNRESET')
+    process.env.LOG_BODIES = '1'
+    assert.ok(describeError(error).includes(String(PROFILE_ID)))
+  })
+
+  test('the retry log names the route shape, not the ids', async () => {
+    const { routeLabel } = await import('../src/wise/api.js')
+    assert.equal(
+      routeLabel(`/v4/profiles/${PROFILE_ID}/balances/${JAR_BALANCE_ID}`),
+      '/v4/profiles/:id/balances/:id',
+    )
+    assert.equal(routeLabel(`/v4/profiles/${PROFILE_ID}/balances?types=SAVINGS`), '/v4/profiles/:id/balances')
+  })
+})

@@ -65,7 +65,6 @@ function deterministicUuid(seed: string): string {
 
 const Api = {
   listProfiles() {
-    console.log({ HEADERS })
     return fetch('/v2/profiles', { headers: HEADERS })
   },
   listBalances() {
@@ -154,6 +153,10 @@ function isTransientStatus(status: number): boolean {
   return status === 429 || status >= 500
 }
 
+export function routeLabel(url: string): string {
+  return url.replace(/\?.*$/, '').replace(/\/\d+(?=\/|$)/g, '/:id')
+}
+
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds))
 }
@@ -164,13 +167,16 @@ async function fetch<T>(
 ): Promise<WithResponse<T>> {
   let lastError: unknown
 
+  // The path holds the profile id and balance ids; log only its shape.
+  const route = routeLabel(String(url))
+
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       const response = await nodeFetch(`${API_URL}${url}`, options)
 
       if (isTransientStatus(response.status) && attempt < MAX_ATTEMPTS) {
         const backoff = BASE_BACKOFF_MS * 2 ** (attempt - 1)
-        console.warn(`Wise API ${response.status} for ${url}, retry ${attempt}/${MAX_ATTEMPTS} in ${backoff}ms`)
+        console.warn(`Wise API ${response.status} for ${route}, retry ${attempt}/${MAX_ATTEMPTS} in ${backoff}ms`)
         await delay(backoff)
         continue
       }
@@ -185,7 +191,7 @@ async function fetch<T>(
       }
       const backoff = BASE_BACKOFF_MS * 2 ** (attempt - 1)
       console.warn(
-        `Wise API transient error for ${url} (${(error as { code?: string }).code}), retry ${attempt}/${MAX_ATTEMPTS} in ${backoff}ms`,
+        `Wise API transient error for ${route} (${(error as { code?: string }).code}), retry ${attempt}/${MAX_ATTEMPTS} in ${backoff}ms`,
       )
       await delay(backoff)
     }

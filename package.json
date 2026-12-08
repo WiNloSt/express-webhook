@@ -8,7 +8,8 @@
     "prod": "NODE_ENV=production tsx src/server.js",
     "docker:build": "docker compose build",
     "docker:up": "docker compose up",
-    "test": "curl --data '{\"key\":\"value\"}' --header 'Content-Type: application/json' localhost:3001/wise-webhook"
+    "test": "tsx --test test/*.test.ts",
+    "smoke": "curl --data '{\"key\":\"value\"}' --header 'Content-Type: application/json' localhost:3001/wise-webhook"
   },
   "author": "",
   "license": "ISC",

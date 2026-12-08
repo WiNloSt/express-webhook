@@ -4,36 +4,41 @@ import { isVerified } from './verify.js'
 import { sendLowBalanceNotification } from '../line/api.js'
 import { BALANCES, LOW_BALANCE_THRESHOLD } from './env.js'
 import { setLatestNotificationTimestamp } from '../share/util.js'
-
-const isDev = process.env.NODE_ENV === 'development'
+import { describeError, logBody, safeToken, startWebhookLog } from '../share/log.js'
 
 export async function wisePost(req: Request, res: Response) {
+  const isDev = process.env.NODE_ENV === 'development'
+  const log = startWebhookLog('wise-webhook', req, res)
   const originalBody = req.body
   const signatureHeader: string = req.header('x-signature-sha256') || ''
+  logBody('body', originalBody)
 
   // Bad payload / bad signature -> 400 (client error, do not retry).
   let jsonBody: { event_type?: string }
   try {
     jsonBody = JSON.parse(originalBody)
   } catch (error) {
-    console.error('Invalid JSON body', error)
+    log.actions.push(`rejected: invalid JSON (${describeError(error)})`)
     return res.status(400).send('Invalid JSON body')
   }
-  if (!isVerified(originalBody, signatureHeader) && !isDev) {
-    console.error('Invalid signature')
+  log.eventType = safeToken(jsonBody?.event_type)
+  log.signature = isVerified(originalBody, signatureHeader) ? 'ok' : 'failed'
+  if (log.signature === 'failed' && !isDev) {
+    log.actions.push('rejected: invalid signature')
     return res.status(400).send('Invalid signature')
   }
 
   // Processing / network error -> 500 so Wise re-delivers; idempotence keys
   // (see api.ts) make the retry safe.
   try {
-    console.log('body', JSON.stringify(jsonBody, null, 2))
     if (jsonBody.event_type === 'balances#update') {
-      await handleBalanceUpdate(jsonBody as BalanceUpdateEvent)
+      await handleBalanceUpdate(jsonBody as BalanceUpdateEvent, log.actions)
+    } else {
+      log.actions.push('ignored: not a balance update')
     }
     res.send('success')
   } catch (error) {
-    console.error(error)
+    log.actions.push(`failed: ${describeError(error)}`)
     // @ts-ignore
     res.status(500).send(error.message)
   }
@@ -52,11 +57,11 @@ interface BalanceUpdateEvent {
   }
 }
 
-async function handleBalanceUpdate(event: BalanceUpdateEvent) {
+async function handleBalanceUpdate(event: BalanceUpdateEvent, actions: string[]) {
   const eventData = event.data
   // Only handle USD
   if (eventData.balance_id !== BALANCES.usd) {
-    console.log('Not USD balance, ignore')
+    actions.push('ignored: not USD balance')
     return
   }
 
@@ -66,18 +71,19 @@ async function handleBalanceUpdate(event: BalanceUpdateEvent) {
       eventData.amount > (Number(process.env.WISE_SALARY_THRESHOLD) || 99999999999) &&
       eventData.channel_name === 'TRANSFER'
     if (isSalary) {
-      console.log('is Salary')
       // Seed idempotence with the event timestamp so a retried delivery dedupes
       // server-side instead of double-allocating budgets.
       const responses = await Api.automateBudgets(eventData.occurred_at)
-      console.log('automate budgets', responses)
+      logBody('automate budgets', responses)
+      const statuses = responses.map((response) => response._response.status).join(',')
+      actions.push(`salary split: ${responses.length} jar movements, statuses ${statuses}`)
+    } else {
+      actions.push('none: credit below salary rule')
     }
   }
 
   if (eventData.transaction_type === 'debit') {
     if (eventData.post_transaction_balance_amount < LOW_BALANCE_THRESHOLD) {
-      console.log('Balance low, notify')
-
       const savingBalance = await Api.getBalance('living_expense')
       await sendLowBalanceNotification({
         amount: {
@@ -88,6 +94,9 @@ async function handleBalanceUpdate(event: BalanceUpdateEvent) {
         timestamp: eventData.occurred_at,
       })
       setLatestNotificationTimestamp(eventData.occurred_at)
+      actions.push('low-balance LINE push sent')
+    } else {
+      actions.push('none: balance above alert threshold')
     }
   }
 }

@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import { AMOUNT_TO_TAKE_FROM_SAVINGS } from '../wise/env'
 import { MESSAGE_VALIDITY_DURATION_MIN } from './env'
+import { logBody } from '../share/log'
 const { LINE_USER_ID, LINE_CHANNEL_ACCESS_TOKEN } = process.env
 
 interface Notification {
@@ -26,7 +27,8 @@ export async function reply(message: string, replyToken: string) {
   })
     .then((res) => Promise.all([res.status, res.json()]))
     .then(([status, response]) => {
-      console.log(status, response)
+      console.log(`LINE reply status=${status}`)
+      logBody('LINE reply response', response)
       if (status >= 400) {
         throw new Error('Failed to send notification')
       }
@@ -47,7 +49,8 @@ export async function sendLowBalanceNotification(notification: Notification) {
   })
     .then((res) => Promise.all([res.status, res.json()]))
     .then(([status, response]) => {
-      console.log(status, response)
+      console.log(`LINE push status=${status}`)
+      logBody('LINE push response', response)
       if (status >= 400) {
         throw new Error('Failed to send notification')
       }
