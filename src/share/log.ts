@@ -56,5 +56,25 @@ export function startWebhookLog(source: string, req: Request, res: Response): We
         `action="${action.replace(/["\n\r]/g, ' ')}"`,
     )
   })
+  res.locals.webhookLog = log
   return log
+}
+
+type Handler = (req: Request, res: Response) => unknown
+
+// An async route handler that rejects would otherwise leave the request
+// unanswered and raise an unhandled rejection, which ends the process. Turn
+// it into a 500 with a generic body, logged on the request's metadata line.
+export function guardRoute(source: string, handler: Handler) {
+  return (req: Request, res: Response) => {
+    Promise.resolve()
+      .then(() => handler(req, res))
+      .catch((error) => {
+        const log: WebhookLog = res.locals.webhookLog ?? startWebhookLog(source, req, res)
+        log.actions.push(`failed: ${describeError(error)}`)
+        if (!res.headersSent) {
+          res.status(500).send('Internal error')
+        }
+      })
+  }
 }

@@ -249,6 +249,19 @@ describe('line webhook log', () => {
     assertNoSecrets(log)
   })
 
+  test('a handler that throws answers 500 with one metadata line and the server keeps answering', async () => {
+    const body = '{}' // signed, but has no events array, so the handler throws a TypeError
+    const signature = crypto.createHmac('sha256', LINE_SECRET).update(body, 'utf8').digest('base64')
+    const { status, log } = await post('/line-jiah-webhook', body, { 'x-line-signature': signature })
+    assert.equal(status, 500)
+    assert.equal(logged.length, 1, log)
+    assert.match(log, /^line-webhook time=\S+ .* signature=ok status=500 .* action="failed: TypeError"$/)
+    logged = []
+    const next = postback()
+    const valid = crypto.createHmac('sha256', LINE_SECRET).update(next, 'utf8').digest('base64')
+    assert.equal((await post('/line-jiah-webhook', next, { 'x-line-signature': valid })).status, 200)
+  })
+
   test('LOG_BODIES=1 logs the LINE body again', async () => {
     process.env.LOG_BODIES = '1'
     const body = postback()
