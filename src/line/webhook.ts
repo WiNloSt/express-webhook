@@ -36,14 +36,14 @@ export async function linePost(req: Request, res: Response) {
   const firstEvent = jsonBody.events?.[0]
   log.eventType = safeToken(firstEvent?.type)
   log.deliveryId = safeToken(firstEvent?.webhookEventId)
-  if (isVerified(originalBody, req.header('x-line-signature') as string)) {
-    log.signature = 'ok'
-    await handleLineWebhook(jsonBody, log.actions)
-  } else {
+  if (!isVerified(originalBody, req.header('x-line-signature') as string)) {
     log.signature = 'failed'
-    log.actions.push('ignored: invalid signature')
+    log.actions.push('rejected: invalid signature')
+    return res.status(400).send('Invalid signature')
   }
 
+  log.signature = 'ok'
+  await handleLineWebhook(jsonBody, log.actions)
   res.send('success')
 }
 

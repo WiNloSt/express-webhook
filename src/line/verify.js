@@ -10,11 +10,20 @@ const channelSecret = process.env.LINE_CHANNEL_SECRET || ''
  * @returns
  */
 export function isVerified(rawBody, signatureHeader) {
-  if (!signatureHeader) {
+  if (typeof signatureHeader !== 'string' || !signatureHeader) {
     return false
   }
 
-  const hmac = crypto.createHmac('sha256', channelSecret).update(rawBody, 'utf8').digest('base64')
+  const expected = Buffer.from(
+    crypto.createHmac('sha256', channelSecret).update(rawBody, 'utf8').digest('base64'),
+  )
+  const received = Buffer.from(signatureHeader)
 
-  return crypto.timingSafeEqual(Buffer.from(hmac), Buffer.from(signatureHeader))
+  // timingSafeEqual throws on buffers of different lengths; a signature of
+  // the wrong length (short, long or not base64) is simply not a match.
+  if (received.length !== expected.length) {
+    return false
+  }
+
+  return crypto.timingSafeEqual(expected, received)
 }

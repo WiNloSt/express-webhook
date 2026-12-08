@@ -88,6 +88,8 @@ async function post(path: string, body: string, headers: Record<string, string> 
     method: 'POST',
     body,
     headers: { 'content-type': 'application/json', ...headers },
+    // A handler that throws never answers; fail the test instead of hanging.
+    signal: AbortSignal.timeout(5000),
   })
   await response.text()
   // The metadata line is written on the response's 'finish' event.
@@ -188,6 +190,33 @@ describe('line webhook log', () => {
     assertNoSecrets(log)
     assert.ok(!log.includes(LINE_USER), log)
   })
+
+  test('a full-length wrong signature is rejected with 400', async () => {
+    const body = postback()
+    const signature = crypto.createHmac('sha256', 'another-secret').update(body, 'utf8').digest('base64')
+    const { status, log } = await post('/line-jiah-webhook', body, { 'x-line-signature': signature })
+    assert.equal(status, 400)
+    assert.match(log, /signature=failed status=400 .* action="rejected: invalid signature"$/)
+    assertNoSecrets(log)
+  })
+
+  for (const [name, signature] of [
+    ['short', 'c2hvcnQ='],
+    ['too long', 'A'.repeat(200)],
+    ['not base64', 'not base64 at all, but forty-four chars long'],
+    ['non-ASCII', 'é'.repeat(44)],
+  ]) {
+    test(`a ${name} signature is rejected with 400 and the server answers the next request`, async () => {
+      const { status, log } = await post('/line-jiah-webhook', postback(), { 'x-line-signature': signature })
+      assert.equal(status, 400)
+      assert.match(log, /signature=failed status=400 .* action="rejected: invalid signature"$/)
+      logged = []
+      const body = postback()
+      const valid = crypto.createHmac('sha256', LINE_SECRET).update(body, 'utf8').digest('base64')
+      const next = await post('/line-jiah-webhook', body, { 'x-line-signature': valid })
+      assert.equal(next.status, 200)
+    })
+  }
 
   test('LOG_BODIES=1 logs the LINE body again', async () => {
     process.env.LOG_BODIES = '1'
