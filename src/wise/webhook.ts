@@ -38,9 +38,10 @@ export async function wisePost(req: Request, res: Response) {
     }
     res.send('success')
   } catch (error) {
+    // The error message can embed the Wise API URL with profile and balance
+    // ids, so the caller gets a generic body; the log keeps name/code only.
     log.actions.push(`failed: ${describeError(error)}`)
-    // @ts-ignore
-    res.status(500).send(error.message)
+    res.status(500).send('Internal error')
   }
 }
 

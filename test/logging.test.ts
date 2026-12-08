@@ -150,6 +150,28 @@ describe('wise webhook log', () => {
     assert.match(log, /event_type=- delivery_id=- /)
   })
 
+  test('a failing Wise API call answers 500 with a body that has no URL or id', async (t) => {
+    process.env.NODE_ENV = 'development'
+    const { default: Api } = await import('../src/wise/api.js')
+    t.mock.method(Api, 'getBalance', async () => {
+      throw Object.assign(
+        new Error(`request to https://api.example.test/v4/profiles/${PROFILE_ID}/balances/${JAR_BALANCE_ID} failed`),
+        { name: 'FetchError', code: 'ECONNRESET' },
+      )
+    })
+    const lowBalance = balanceUpdate(USD_BALANCE_ID, 'debit').replace(String(POST_BALANCE), '1.5')
+    const response = await fetch(`${baseUrl}/wise-webhook`, {
+      method: 'POST',
+      body: lowBalance,
+      signal: AbortSignal.timeout(5000),
+    })
+    const body = await response.text()
+    assert.equal(response.status, 500)
+    assert.equal(body, 'Internal error')
+    assertNoSecrets(body)
+    assert.ok(!body.includes('api.example.test'), body)
+  })
+
   test('LOG_BODIES=1 logs the full body again', async () => {
     process.env.NODE_ENV = 'development'
     process.env.LOG_BODIES = '1'
