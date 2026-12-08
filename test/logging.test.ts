@@ -218,6 +218,15 @@ describe('line webhook log', () => {
     })
   }
 
+  test('invalid JSON is rejected with 400 and a metadata line', async () => {
+    const { status, log } = await post('/line-jiah-webhook', `{"amount":${AMOUNT},x}`, {
+      'x-line-signature': 'c2hvcnQ=',
+    })
+    assert.equal(status, 400)
+    assert.match(log, /^line-webhook time=\S+ event_type=- .* status=400 .* action="rejected: invalid JSON \(SyntaxError\)"$/)
+    assertNoSecrets(log)
+  })
+
   test('LOG_BODIES=1 logs the LINE body again', async () => {
     process.env.LOG_BODIES = '1'
     const body = postback()
